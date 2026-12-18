@@ -4,6 +4,11 @@ import type { AnalyzerData } from '../engine/types';
 import { useScores } from '../lib/store';
 import { yearLabel } from '../lib/router';
 import { fmt, fmtPct, Prob, VerdictBadge } from './common';
+import AGENCY from '../data/real/agency.json';
+import { isOk } from '../lib/suneung';
+
+/** 입시기관 실채점 배치표(국수탐2 표준점수 합, 영어 1등급 기준) — scripts/rebase/agency-2027.json */
+const AG = AGENCY as Record<string, { src: string; sum: number; prev?: number | null }[]>;
 import { IconX } from './Icons';
 
 const VERDICT_TEXT: Record<string, string> = {
@@ -15,6 +20,7 @@ const VERDICT_TEXT: Record<string, string> = {
 
 export default function UnitDrawer({ r, A, years, onClose }: { r: UnitResult; A: AnalyzerData; years: string[]; onClose: () => void }) {
   const { u, j, f } = r;
+  const { derived } = useScores();
   const closeRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     closeRef.current?.focus();
@@ -54,7 +60,7 @@ export default function UnitDrawer({ r, A, years, onClose }: { r: UnitResult; A:
             </div>
             <p className="small" style={{ margin: '8px 0 0' }}>
               {j.verdict === '제외' ? `지원 불가: ${j.reason}` : VERDICT_TEXT[j.verdict] ?? '판정 정보가 없습니다.'}
-              {j.prob !== null && <span className="muted"> 확률은 적정 80%·예상 50%·소신 20% 지점을 잇는 곡선으로 추정한 값입니다.</span>}
+              {j.prob !== null && <span className="muted"> 확률은 적정 80%·예상 50%·소신 20% 지점을 잇는 곡선으로 추정한 값입니다{derived.real ? '(실채점 데이터: 적정·소신선은 과거 5개년 입결의 해마다 변동폭으로 잡음)' : ''}.</span>}
             </p>
             {hi !== null && mid !== null && lo !== null && j.score !== null && <CutBar s={j.score} hi={hi} mid={mid} lo={lo} />}
           </section>
@@ -68,6 +74,8 @@ export default function UnitDrawer({ r, A, years, onClose }: { r: UnitResult; A:
           </section>
 
           {nd && <NaesinBox name={u[19]} def={f.naesin} max={nd.max} min={nd.min} />}
+
+          <AgencyBox k={`${u[0]}|${u[1]}`} />
 
           <section className="card">
             <div className="card-head"><h3>누적백분위로 본 위치</h3><span className="tiny muted">낮을수록 상위</span></div>
@@ -125,6 +133,29 @@ export default function UnitDrawer({ r, A, years, onClose }: { r: UnitResult; A:
         </div>
       </aside>
     </>
+  );
+}
+
+/** 같은 모집단위의 입시기관 실채점 예상 합격선과 내 국수탐 표점합 */
+function AgencyBox({ k }: { k: string }) {
+  const { derived } = useScores();
+  const rows = AG[k];
+  if (!rows) return null;
+  const parts = [derived.kor, derived.math, ...derived.tam];
+  const mine = parts.every(isOk) && derived.tam.length === 2 ? parts.reduce((a, r) => a + (isOk(r) ? r.htmlStd ?? r.std : 0), 0) : null;
+  return (
+    <section className="card">
+      <div className="card-head"><h3>입시기관 실채점 배치표</h3><span className="tiny muted">국수탐 표준점수 합 · 영어 1등급</span></div>
+      <div className="card-pad">
+        <div className="kv">
+          {rows.map((r) => (
+            <div key={r.src}><span>{r.src}{r.prev ? ` (작년 ${r.prev})` : ''}</span><b>{r.sum}</b></div>
+          ))}
+          <div><span>내 표점합</span><b style={{ color: mine === null ? undefined : mine >= Math.max(...rows.map((r) => r.sum)) ? 'var(--ok)' : mine < Math.min(...rows.map((r) => r.sum)) ? 'var(--danger)' : undefined }}>{mine ?? '–'}</b></div>
+        </div>
+        <p className="tiny muted" style={{ margin: '8px 0 0' }}>2026-12-11 종로학원·메가스터디 발표(베리타스알파 보도). 대학 환산식이 아닌 단순 표점합 기준이라 참고용입니다.</p>
+      </div>
+    </section>
   );
 }
 

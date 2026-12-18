@@ -1,19 +1,19 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { IconBars, IconBuilding, IconMoon, IconPencil, IconSun, IconTable, IconTarget } from './components/Icons';
+import { IconBars, IconBuilding, IconMoon, IconPencil, IconStar, IconSun, IconTarget } from './components/Icons';
 import ScorePage from './pages/ScorePage';
 import UnivPage from './pages/UnivPage';
 import PredictPage from './pages/PredictPage';
+import RecommendPage from './pages/RecommendPage';
 import CutsPage from './pages/CutsPage';
-import TablesPage from './pages/TablesPage';
 import { loadBundle } from './lib/useAnalysis';
 import { navigate, type Route } from './lib/router';
 
 const ROUTES: { id: Route; label: string; icon: ReactNode }[] = [
   { id: 'score', label: '성적 입력', icon: <IconPencil /> },
   { id: 'univ', label: '대학별 환산', icon: <IconBuilding /> },
+  { id: 'rec', label: '추천', icon: <IconStar /> },
   { id: 'predict', label: '합격 예측', icon: <IconTarget /> },
   { id: 'cuts', label: '등급컷', icon: <IconBars /> },
-  { id: 'tables', label: '표점 조회', icon: <IconTable /> },
 ];
 
 function readRoute(): { route: Route; query: URLSearchParams } {
@@ -24,23 +24,23 @@ function readRoute(): { route: Route; query: URLSearchParams } {
 }
 
 function useTheme() {
-  const [theme, setTheme] = useState<'light' | 'dark' | null>(() => {
+  // 기본은 라이트. 사용자가 버튼으로 바꾼 값만 기억합니다.
+  const [theme, setTheme] = useState<'light' | 'dark'>(() => {
     try {
-      return (localStorage.getItem('kice27.theme') as 'light' | 'dark' | null) ?? null;
+      return localStorage.getItem('kice27.theme') === 'dark' ? 'dark' : 'light';
     } catch {
-      return null;
+      return 'light';
     }
   });
   useEffect(() => {
-    if (theme) document.documentElement.dataset.theme = theme;
-    else delete document.documentElement.dataset.theme;
+    document.documentElement.dataset.theme = theme;
     try {
-      if (theme) localStorage.setItem('kice27.theme', theme);
+      localStorage.setItem('kice27.theme', theme);
     } catch {
       /* noop */
     }
   }, [theme]);
-  const isDark = theme === 'dark' || (theme === null && matchMedia('(prefers-color-scheme: dark)').matches);
+  const isDark = theme === 'dark';
   return { isDark, toggle: () => setTheme(isDark ? 'light' : 'dark') };
 }
 
@@ -78,6 +78,9 @@ export default function App() {
               </button>
             ))}
           </nav>
+          {import.meta.env.MODE === 'selfhost' && (
+            <a className="btn" href="/logout" style={{ textDecoration: 'none', flex: 'none' }}>로그아웃</a>
+          )}
           <button className="icon-btn" onClick={toggle} aria-label={isDark ? '밝은 화면으로' : '어두운 화면으로'}>
             {isDark ? <IconSun /> : <IconMoon />}
           </button>
@@ -86,9 +89,9 @@ export default function App() {
       <main>
         {route === 'score' && <ScorePage />}
         {route === 'univ' && <UnivPage initial={query.get('u') ?? undefined} />}
+        {route === 'rec' && <RecommendPage />}
         {route === 'predict' && <PredictPage />}
         {route === 'cuts' && <CutsPage />}
-        {route === 'tables' && <TablesPage />}
       </main>
       <footer className="foot">
         표준점수·등급은 가채점 분석 자료 추정치, 대학 환산식·지원선·과거 입결은 고속성장분석기(2026.11.29 가채점판) 기준입니다. 실제 결과와 다를 수 있으며,

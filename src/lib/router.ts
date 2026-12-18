@@ -1,4 +1,4 @@
-export type Route = 'score' | 'univ' | 'predict' | 'cuts' | 'tables';
+export type Route = 'score' | 'univ' | 'rec' | 'predict' | 'cuts';
 
 export function navigate(route: Route, query?: Record<string, string>) {
   const q = query ? '?' + new URLSearchParams(query).toString() : '';

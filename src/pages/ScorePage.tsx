@@ -1,10 +1,13 @@
-import { useMemo } from 'react';
-import { GradeBox, ResultBox, Seg, TamSelect, fmt } from '../components/common';
+import { useMemo, useState } from 'react';
+import { GradeBox, Prob, ResultBox, Seg, Switch, TamSelect, fmt, fmtPct } from '../components/common';
+import UnitDrawer from '../components/UnitDrawer';
+import ConservativeSlider from '../components/ConservativeSlider';
+import type { Verdict } from '../engine/analyzer';
 import { IconArrow, IconInfo } from '../components/Icons';
 import { navigate } from '../lib/router';
 import { useScores } from '../lib/store';
-import { useAnalysis } from '../lib/useAnalysis';
-import { EMPTY_INPUTS, GRADE_CLASS, isOk, KOR_SEL, MATH_SEL, vbOf, type Inputs } from '../lib/suneung';
+import { useAnalysis, type UnitResult } from '../lib/useAnalysis';
+import { cardStdOf, donorLabel, EMPTY_INPUTS, OFF, GRADE_CLASS, isOk, KOR_SEL, MATH_SEL, setCardStd, vbOf, type Inputs } from '../lib/suneung';
 import type { KorSel, MathSel } from '../engine/types';
 
 const GRADES = ['1', '2', '3', '4', '5', '6', '7', '8', '9'];
@@ -13,6 +16,8 @@ export default function ScorePage() {
   const { inputs, setInputs, derived } = useScores();
   const set = (f: (p: Inputs) => Inputs) => setInputs(f);
   const raw = inputs.mode === 'raw';
+  const calibAvail = raw && inputs.basis === 'official';
+  const calibOn = calibAvail && inputs.calib;
 
   const sums = useMemo(() => {
     const parts = [derived.kor, derived.math, ...derived.tam].filter(isOk);
@@ -48,7 +53,25 @@ export default function ScorePage() {
             options={[{ v: 'raw', label: '원점수' }, { v: 'std', label: '표준점수' }]} />
           {raw && (
             <Seg label="표준점수 기준" value={inputs.basis} onChange={(v) => set((p) => ({ ...p, basis: v }))}
-              options={[{ v: 'html', label: '가채점 자료 기준' }, { v: 'analyzer', label: '분석기 기준' }]} />
+              options={[{ v: 'official', label: '실채점' }, { v: 'analyzer', label: '분석기' }, { v: 'html', label: '가채점 자료' }]} />
+          )}
+          {(!raw || inputs.basis === 'official') && (
+            <Switch label="실채점 데이터" checked={inputs.real} onChange={(v) => set((p) => ({ ...p, real: v }))}
+              hint="대학 환산표·누백표·지원선을 실채점 표준점수·백분위·등급으로 다시 만든 사본으로 계산(공식 표점을 그대로 환산, 최상위권에 맞춰 보정). 적정·소신선은 과거 5개년 입결의 해마다 변동폭으로 다시 잡음. 끄면 기존처럼 공식 표점을 같은 누적 위치의 분석기 표점으로 옮겨 분석기 원본 자료로 계산" />
+          )}
+          <ConservativeSlider />
+          {calibAvail && OFF.math.crux && OFF.kor.crux && (
+            <Switch label="Crux 공식" checked={inputs.crux} onChange={(v) => set((p) => ({ ...p, crux: v }))}
+              hint={`국어·수학 원점수→표점을 오르비 Crux Table의 최종 산출 공식(수험생 성적조사로 맞춘 선택과목별 직선식)으로 계산. 오르비 성적표 인증 ${OFF.kor.crux.check.n + OFF.math.crux.check.n}건과 대조: ${OFF.kor.crux.check.exact + OFF.math.crux.check.exact}건 일치, ±1점 ${OFF.kor.crux.check.within1 + OFF.math.crux.check.within1}건. 켜면 유사 연도 구조는 쓰지 않음`} />
+          )}
+          {calibAvail && !inputs.crux && OFF.math.hist && OFF.kor.hist && (
+            <Switch label={`유사 연도 구조(${donorLabel(OFF.math.hist.donor).replace(' 수능', '')})`} checked={inputs.histYear}
+              onChange={(v) => set((p) => ({ ...p, histYear: v }))}
+              hint={`국어·수학 원점수→표점을 이번 분포와 가장 비슷한 과거 수능(국어 ${donorLabel(OFF.kor.hist.donor)}, 수학 ${donorLabel(OFF.math.hist.donor)})의 선택과목 순위로 계산. 과거 수능 백테스트 정확도: 국어 ${Math.round(OFF.kor.hist.backtest.exact * 100)}%(±1점 ${Math.round(OFF.kor.hist.backtest.within1 * 100)}%), 수학 ${Math.round(OFF.math.hist.backtest.exact * 100)}%(±1점 ${Math.round(OFF.math.hist.backtest.within1 * 100)}%) — 참고용`} />
+          )}
+          {calibAvail && (
+            <Switch label="성적표 보정" checked={inputs.calib} onChange={(v) => set((p) => ({ ...p, calib: v }))}
+              hint="국어·수학 카드에 성적표 표준점수 칸이 생기고, 넣은 값으로 같은 선택과목 추정을 보정합니다" />
           )}
         </div>
       </div>
@@ -57,9 +80,11 @@ export default function ScorePage() {
         <div className="notice">
           <IconInfo />
           <span>
-            <b>분석기 기준</b>은 고속성장분석기 표점표를 그대로 씁니다. <b>가채점 자료 기준</b>은 설명회 자료가 매긴 내 순위(백분위)를
-            분석기 분포에서 같은 백분위의 표점으로 옮겨 계산하므로, 어느 쪽이든 지원선과 같은 분포 위에서 비교됩니다.
-          </span>
+            <b>실채점</b>은 평가원 공식 도수분포·등급컷으로 백분위·등급을 계산합니다. 탐구 원점수→표점은 공식 분포에 맞춘 과목별 환산식(오차 없음),
+            국어·수학은 공식 자료에 선택과목별 환산이 없어 <b>추정</b>입니다({inputs.crux ? '수험생 성적조사로 맞춘 Crux 공식 사용, ' : ''}성적표의 표준점수를 ‘표준점수’ 입력으로 넣으면 정확).
+            {derived.real
+              ? <>대학 환산점수는 <b>실채점 점수 그대로</b> 계산하고, 누백표·지원선도 실채점 척도로 다시 만든 자료로 합격 예측합니다.</>
+              : '대학 지원선과 같은 분석기 분포로 옮겨 합격 예측합니다.'}</span>
         </div>
       )}
 
@@ -84,6 +109,14 @@ export default function ScorePage() {
               <NumField id="k-s" label="표준점수" max={200} value={inputs.kor.std} onChange={(v) => set((p) => ({ ...p, kor: { ...p.kor, std: v } }))} />
             )}
           </div>
+          {calibOn && (
+            <div className="field" style={{ marginTop: 10 }}>
+              <label htmlFor="k-card">성적표 표준점수 <span className="muted">(있으면 · 보정 데이터로 저장)</span></label>
+              <input id="k-card" className="input" type="number" inputMode="numeric" placeholder={inputs.kor.common === '' || inputs.kor.choice === '' ? '먼저 원점수 입력' : '예: 131'}
+                disabled={inputs.kor.common === '' || inputs.kor.choice === ''} value={cardStdOf(inputs, 'kor')}
+                onChange={(e) => set((p) => setCardStd(p, 'kor', e.target.value))} />
+            </div>
+          )}
           <ResultBox r={derived.kor} empty={raw ? '공통·선택 원점수를 입력하세요' : '표준점수를 입력하세요'} />
         </section>
 
@@ -107,6 +140,14 @@ export default function ScorePage() {
               <NumField id="m-s" label="표준점수" max={200} value={inputs.math.std} onChange={(v) => set((p) => ({ ...p, math: { ...p.math, std: v } }))} />
             )}
           </div>
+          {calibOn && (
+            <div className="field" style={{ marginTop: 10 }}>
+              <label htmlFor="m-card">성적표 표준점수 <span className="muted">(있으면 · 보정 데이터로 저장)</span></label>
+              <input id="m-card" className="input" type="number" inputMode="numeric" placeholder={inputs.math.common === '' || inputs.math.choice === '' ? '먼저 원점수 입력' : '예: 131'}
+                disabled={inputs.math.common === '' || inputs.math.choice === ''} value={cardStdOf(inputs, 'math')}
+                onChange={(e) => set((p) => setCardStd(p, 'math', e.target.value))} />
+            </div>
+          )}
           <ResultBox r={derived.math} empty={raw ? '공통·선택 원점수를 입력하세요' : '표준점수를 입력하세요'} />
         </section>
 
@@ -174,6 +215,8 @@ export default function ScorePage() {
         })}
       </div>
 
+      {calibOn && <AnchorList />}
+
       <div className="summary" aria-live="polite">
         <div><span>표준점수 합 (국·수·탐)</span><b>{sums.n ? sums.std : '–'}</b><small>{sums.n}개 영역 반영</small></div>
         <div><span>백분위 합 (국·수·탐)</span><b>{sums.n ? sums.pct : '–'}</b><small>탐구 2과목 포함</small></div>
@@ -213,28 +256,112 @@ function NumField({ id, label, value, onChange, max }: { id: string; label: stri
 }
 
 function QuickVerdicts() {
-  const { result, complete } = useAnalysis();
+  const { result, complete, bundle } = useAnalysis();
+  const [sel, setSel] = useState<Verdict | null>(null);
+  const [open, setOpen] = useState<UnitResult | null>(null);
   const counts = useMemo(() => {
     const c: Record<string, number> = { 적정: 0, 예상: 0, 소신: 0, 위험: 0 };
     result?.rows.forEach((r) => { if (r.j.verdict in c) c[r.j.verdict]++; });
     return c;
   }, [result]);
+  // 고른 판정의 모집단위: 입결 높은(예상 누백 낮은) 순, 수시이월 제외
+  const list = useMemo(() => {
+    if (!result || !sel) return [];
+    return result.rows
+      .filter((r) => r.j.verdict === sel && r.u[11] !== '수시이월')
+      .sort((a, b) => (a.u[6] ?? 1e9) - (b.u[6] ?? 1e9));
+  }, [result, sel]);
+  const [more, setMore] = useState(30);
   if (!complete) {
     return <p className="muted small" style={{ marginTop: 16 }}>국어·수학·영어·한국사·탐구 2과목을 모두 입력하면 전국 약 6,500개 모집단위의 합격 가능성이 계산됩니다.</p>;
   }
   if (!result) return null;
   return (
     <section style={{ marginTop: 20 }}>
-      <h2 className="sec">내 성적으로 본 모집단위 판정</h2>
+      <h2 className="sec">내 성적으로 본 모집단위 판정 <span className="muted small" style={{ fontWeight: 500 }}>· 눌러서 목록 보기</span></h2>
       <div className="kpis">
         {([['적정', '합격률 80%↑'], ['예상', '50~79%'], ['소신', '20~49%'], ['위험', '20% 미만']] as const).map(([k, d]) => (
-          <button key={k} className="kpi kpi-btn" onClick={() => navigate('predict')}>
+          <button key={k} className="kpi kpi-btn" aria-pressed={sel === k} aria-controls="qv-list"
+            onClick={() => { setSel(sel === k ? null : k); setMore(30); }}>
             <span><span className={`v v-${k}`}>{k === '위험' ? '소신↓' : k}</span></span>
             <b>{counts[k].toLocaleString()}</b>
             <small>{d}</small>
           </button>
         ))}
       </div>
+      {sel && (
+        <div id="qv-list" className="card" style={{ marginTop: 12 }}>
+          <div className="card-head">
+            <h3>{sel === '위험' ? '소신↓' : sel} 모집단위 {list.length.toLocaleString()}개</h3>
+            <span className="tiny muted">입결 높은 순 · 행을 누르면 분석 결과</span>
+          </div>
+          <div className="tbl-wrap">
+            <table className="tbl">
+              <thead>
+                <tr><th>합격 확률</th><th className="l">대학</th><th className="l">모집단위</th><th>군</th>
+                  <th className="r">내 점수</th><th className="r">예상점수</th><th className="r">차이</th><th className="r">내 누백</th><th className="r">예상 누백</th></tr>
+              </thead>
+              <tbody>
+                {list.slice(0, more).map((r) => (
+                  <tr key={r.i} className="click" tabIndex={0} onClick={() => setOpen(r)} onKeyDown={(e) => e.key === 'Enter' && setOpen(r)}>
+                    <td><Prob p={r.j.prob} v={r.j.verdict} /></td>
+                    <td className="l"><b>{r.u[0]}</b></td>
+                    <td className="l">{r.u[1]}</td>
+                    <td>{r.u[11]}</td>
+                    <td className="r num">{fmt(r.j.score, 1)}</td>
+                    <td className="r num">{fmt(r.u[3], 1)}</td>
+                    <td className="r num" style={{ color: r.j.gap === null ? undefined : r.j.gap >= 0 ? 'var(--ok)' : 'var(--danger)' }}>
+                      {r.j.gap === null ? '–' : (r.j.gap >= 0 ? '+' : '') + fmt(r.j.gap, 1)}
+                    </td>
+                    <td className="r num">{fmtPct(r.f.nb)}</td>
+                    <td className="r num">{fmtPct(r.u[6])}</td>
+                  </tr>
+                ))}
+                {!list.length && <tr><td colSpan={9} className="empty">해당 모집단위가 없습니다.</td></tr>}
+              </tbody>
+            </table>
+          </div>
+          <div style={{ display: 'flex', gap: 8, padding: 12 }}>
+            {list.length > more && <button className="btn" onClick={() => setMore(more + 50)}>50개 더 보기</button>}
+            <span style={{ flex: 1 }} />
+            <button className="btn" onClick={() => navigate('predict', { v: sel })}>합격 예측에서 필터로 보기 <IconArrow /></button>
+          </div>
+        </div>
+      )}
+      {open && bundle && <UnitDrawer r={open} A={bundle.engine.A} years={bundle.engine.A.years} onClose={() => setOpen(null)} />}
+    </section>
+  );
+}
+
+const SEL_NAME: Record<string, string> = { 언매: '언어와 매체', 화작: '화법과 작문', 미적: '미적분', 기하: '기하', 확통: '확률과 통계' };
+
+/** 저장된 성적표 보정 데이터 목록 */
+function AnchorList() {
+  const { inputs, setInputs } = useScores();
+  const list = inputs.anchors;
+  return (
+    <section className="card card-pad" style={{ marginTop: 12 }} aria-labelledby="h-anchor">
+      <h3 id="h-anchor" style={{ margin: 0, fontSize: 15 }}>성적표 보정 데이터 <span className="muted small">{list.length}개</span></h3>
+      <p className="small muted" style={{ margin: '4px 0 8px' }}>
+        국어·수학 카드에서 원점수와 성적표 표준점수를 넣을 때마다 한 줄씩 쌓입니다(본인·지인 성적표 모두 가능).
+        같은 선택과목의 다른 원점수 조합은 ‘성적표 − 추정’ 차이의 중앙값만큼 보정됩니다. 원점수 조합이 다양할수록 정확해집니다.
+      </p>
+      {list.length ? (
+        <div className="tbl-wrap">
+          <table className="tbl">
+            <thead><tr><th className="l">선택과목</th><th>공통</th><th>선택</th><th>성적표 표점</th><th /></tr></thead>
+            <tbody>
+              {list.map((a, i) => (
+                <tr key={`${a.sel}-${a.c}-${a.e}`}>
+                  <td className="l">{SEL_NAME[a.sel] ?? a.sel}</td><td>{a.c}</td><td>{a.e}</td><td><b>{a.std}</b></td>
+                  <td><button className="btn" style={{ height: 30 }} aria-label={`${SEL_NAME[a.sel]} ${a.c}+${a.e} 삭제`}
+                    onClick={() => setInputs((p) => ({ ...p, anchors: p.anchors.filter((_, j) => j !== i) }))}>삭제</button></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : <p className="small muted" style={{ margin: 0 }}>아직 없습니다.</p>}
     </section>
   );
 }

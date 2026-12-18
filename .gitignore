@@ -3,3 +3,7 @@ dist/
 .claude/settings.local.json
 *.log
 *.tsbuildinfo
+.app-password
+.env
+data/
+logs/

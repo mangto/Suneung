@@ -18,7 +18,9 @@ export function ResultBox({ r, empty, extra }: { r: ConvResult; empty: string; e
     <div className="res">
       <GradeBox g={r.grade} />
       <dl>
-        <dt>표준점수</dt><dd>{r.htmlStd ?? r.std}</dd>
+        <dt>표준점수</dt><dd>{r.htmlStd ?? r.std}{r.note
+          ? <span className="src-tag" title={r.est !== undefined ? `보정 전 추정 ${r.est}` : undefined}> {r.note}</span>
+          : r.approx && <span className="src-tag" title="선택과목별 공식 환산이 없어 분포로 추정"> 추정</span>}</dd>
         {r.htmlStd !== undefined && r.htmlStd !== r.std && (
           <><dt title="같은 백분위의 분석기 표점 — 환산·합격 예측에 사용">분석기 환산</dt><dd>{r.std}</dd></>
         )}
@@ -89,5 +91,15 @@ export const fmtPct = (n: number | null | undefined) =>
 export function Loading({ label = '분석 데이터 불러오는 중' }: { label?: string }) {
   return (
     <div className="empty" role="status"><span className="spinner" /> <span style={{ marginLeft: 8 }}>{label}…</span></div>
+  );
+}
+
+/** 켜고 끄는 스위치(role=switch) */
+export function Switch({ label, checked, onChange, hint }: { label: string; checked: boolean; onChange: (v: boolean) => void; hint?: string }) {
+  return (
+    <button type="button" role="switch" aria-checked={checked} className="switch" title={hint} onClick={() => onChange(!checked)}>
+      <span className="switch-track" aria-hidden><span className="switch-thumb" /></span>
+      <span>{label}</span>
+    </button>
   );
 }

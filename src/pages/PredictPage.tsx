@@ -2,6 +2,8 @@ import { useDeferredValue, useMemo, useState } from 'react';
 import { Loading, Prob, VerdictBadge, fmt, fmtPct } from '../components/common';
 import { IconInfo } from '../components/Icons';
 import UnitDrawer from '../components/UnitDrawer';
+import ConservativeSlider, { conservativeLabel } from '../components/ConservativeSlider';
+import { useScores } from '../lib/store';
 import type { Verdict } from '../engine/analyzer';
 import { navigate, yearLabel } from '../lib/router';
 import { useAnalysis, type UnitResult } from '../lib/useAnalysis';
@@ -18,13 +20,18 @@ const PAGE = 50;
 
 export default function PredictPage() {
   const { result, bundle, complete, error } = useAnalysis();
+  const cons = useScores().inputs.conservative ?? 0;
   const [q, setQ] = useState('');
   const dq = useDeferredValue(q);
   const [gun, setGun] = useState('all');
   const [kind, setKind] = useState('all');
   const [field, setField] = useState('all');
   const [region, setRegion] = useState('all');
-  const [vset, setVset] = useState<Set<Verdict>>(new Set(['적정', '예상', '소신', '위험']));
+  // 성적 입력 화면에서 판정 카드로 넘어오면(#/predict?v=적정) 그 판정만
+  const [vset, setVset] = useState<Set<Verdict>>(() => {
+    const v = new URLSearchParams(location.hash.split('?')[1] ?? '').get('v') as Verdict | null;
+    return new Set(v && VERDICTS.some((x) => x.v === v) ? [v] : ['적정', '예상', '소신', '위험']);
+  });
   const [sort, setSort] = useState<Sort>('nb');
   const [withCarry, setWithCarry] = useState(false);
   const [page, setPage] = useState(0);
@@ -84,6 +91,7 @@ export default function PredictPage() {
           <h1>합격 예측</h1>
           <p>고속성장분석기의 2027 지원선(적정 80%·예상 50%·소신 20%)과 과거 5개년 입결(누백)을 내 환산점수와 비교합니다.</p>
         </div>
+        <div className="page-tools"><ConservativeSlider /></div>
       </div>
 
       {error && <div className="notice"><IconInfo /><span>데이터를 불러오지 못했습니다: {error}</span></div>}
@@ -132,6 +140,7 @@ export default function PredictPage() {
 
           <p className="small muted" style={{ margin: '0 0 8px' }}>
             {rows.length.toLocaleString()}개 모집단위 · 행을 누르면 지원선·과거 입결·반영 방법을 볼 수 있어요.
+            {cons > 0 && <> · <b style={{ color: 'var(--primary)' }}>보수적 보정 {conservativeLabel(cons)}</b>: 예상점수·지원선이 학과마다 불확실한 만큼 올라가 있습니다.</>}
           </p>
 
           <div className="tbl-wrap">
