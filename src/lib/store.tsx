@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useMemo, useState, type ReactNode
 import { derive, EMPTY_INPUTS, isOk, tamByKey, type ConvResult, type Derived, type Inputs } from './suneung';
 
 const KEY = 'kice27.inputs.v5';
+const HAS_LOCAL_API = import.meta.env.DEV || import.meta.env.MODE === 'selfhost';
 // 이전 버전 저장값은 점수는 유지하고 표점 기준만 새 기본값(실채점)으로
 const OLD_KEYS = ['kice27.inputs.v4', 'kice27.inputs.v3', 'kice27.inputs.v2', 'kice27.inputs.v1'];
 
@@ -80,7 +81,7 @@ export function ScoreProvider({ children }: { children: ReactNode }) {
   // 성적은 이 브라우저에만 보관(다른 사람에게 보이지 않음).
   // 입력이 바뀌면 1초 뒤 PC에 '브라우저별'로 기록하고 서버 터미널에 출력합니다(서버에서 불러오지는 않음).
   useEffect(() => {
-    if (inputs === EMPTY_INPUTS) return;
+    if (!HAS_LOCAL_API || inputs === EMPTY_INPUTS) return;
     if (![derived.kor, derived.math, ...derived.tam].some(isOk) && !derived.eng && !derived.hist) return; // 아직 점수 없음
     const t = setTimeout(() => {
       fetch('api/scores', {
@@ -95,6 +96,7 @@ export function ScoreProvider({ children }: { children: ReactNode }) {
   const anchorsKey = JSON.stringify(inputs.anchors);
   const firstAnchors = useMemo(() => anchorsKey, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
+    if (!HAS_LOCAL_API) return;
     if (anchorsKey === firstAnchors && !inputs.anchors.length) return;
     const t = setTimeout(() => {
       fetch('api/anchors', {

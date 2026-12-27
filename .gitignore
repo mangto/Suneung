@@ -5,5 +5,8 @@ dist/
 *.tsbuildinfo
 .app-password
 .env
-data/
+/data/anchors/
+/data/scores/
+/data/scores.json
+/data/scores-log.jsonl
 logs/
